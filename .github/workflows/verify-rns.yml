@@ -1,0 +1,33 @@
+name: Verify RNS ISA & Lean 4 Proofs
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile & Audit C++ Kernels (0-FP / 0-divq)
+        run: |
+          shopt -s globstar nullglob
+          for f in **/*.cpp; do
+            echo "Compiling $f ..."
+            g++ -O3 -std=c++17 -mno-sse -mno-avx -shared -fPIC "$f" -o /tmp/rns.so
+            if objdump -d /tmp/rns.so | grep -E '(div|idiv|divq|idivq|divl|idivl|addss|addsd|mulss|mulsd|divss|divsd|xmm|ymm|zmm)'; then
+              echo "ERROR: Forbidden div or FP instruction found in $f"
+              exit 1
+            fi
+          done
+      - name: Verify Lean 4.14.0 Proofs
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          shopt -s globstar nullglob
+          for f in **/*.lean; do
+            echo "Verifying $f ..."
+            lean "$f"
+          done
